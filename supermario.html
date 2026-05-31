@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mario Ultimate Deluxe</title>
+
+<style>
+
+body{
+margin:0;
+overflow:hidden;
+background:#111;
+display:flex;
+justify-content:center;
+align-items:center;
+height:100vh;
+font-family:Arial;
+}
+
+#wrapper{
+position:relative;
+border:5px solid black;
+box-shadow:0 0 50px black;
+}
+
+#ui{
+height:45px;
+background:black;
+color:white;
+display:flex;
+justify-content:space-around;
+align-items:center;
+font-size:18px;
+font-weight:bold;
+}
+
+canvas{
+display:block;
+background:#5c94fc;
+}
+
+#menu{
+position:absolute;
+inset:0;
+background:rgba(0,0,0,0.9);
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+color:white;
+z-index:20;
+}
+
+#menu h1{
+font-size:55px;
+margin:0;
+color:gold;
+text-shadow:0 0 20px orange;
+}
+
+#menu button{
+padding:15px 35px;
+font-size:22px;
+margin-top:20px;
+cursor:pointer;
+font-weight:bold;
+}
+
+#shop{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:rgba(0,0,0,0.95);
+border:4px solid white;
+padding:20px;
+display:none;
+color:white;
+width:350px;
+text-align:center;
+z-index:15;
+}
+
+.shopBtn{
+width:100%;
+padding:10px;
+margin-top:8px;
+font-weight:bold;
+cursor:pointer;
+}
+
+#admin{
+position:absolute;
+top:60px;
+right:10px;
+background:#111;
+border:3px solid red;
+padding:10px;
+display:none;
+z-index:30;
+}
+
+.adminBtn{
+width:180px;
+padding:8px;
+margin-bottom:5px;
+background:#222;
+color:white;
+border:1px solid red;
+cursor:pointer;
+font-weight:bold;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="wrapper">
+
+<div id="ui">
+<div>LEVEL: <span id="level">1</span></div>
+<div>COINS: <span id="coins">0</span></div>
+<div>SCORE: <span id="score">0</span></div>
+<div>TIME: <span id="time">99</span></div>
+<div>LIVES: <span id="lives">3</span></div>
+</div>
+
+<canvas id="game" width="1100" height="600"></canvas>
+
+<div id="menu">
+<h1>MARIO ULTIMATE</h1>
+<p>W = Jump | A/D = Move | F = Fireball | SHIFT = Fly</p>
+<button onclick="startGame()">START GAME</button>
+</div>
+
+<div id="shop">
+
+<h2>LEVEL COMPLETE!</h2>
+
+<button class="shopBtn" onclick="buyAbility('double')">
+DOUBLE JUMP - 500
+</button>
+
+<button class="shopBtn" onclick="buyAbility('fireball')">
+FIREBALL - 1000
+</button>
+
+<button class="shopBtn" onclick="buyAbility('fly')">
+FLY MODE - 1500
+</button>
+
+<button class="shopBtn" onclick="buyAbility('speed')">
+SUPER SPEED - 1200
+</button>
+
+<button class="shopBtn" onclick="nextLevel()">
+NEXT LEVEL
+</button>
+
+</div>
+
+<div id="admin">
+
+<button class="adminBtn" onclick="godMode=!godMode">
+GOD MODE
+</button>
+
+<button class="adminBtn" onclick="score+=5000">
+ADD SCORE
+</button>
+
+<button class="adminBtn" onclick="coins+=100">
+ADD COINS
+</button>
+
+<button class="adminBtn" onclick="lives=99">
+99 LIVES
+</button>
+
+<button class="adminBtn" onclick="abilities.double=true">
+UNLOCK DOUBLE JUMP
+</button>
+
+<button class="adminBtn" onclick="abilities.fireball=true">
+UNLOCK FIREBALL
+</button>
+
+<button class="adminBtn" onclick="abilities.fly=true">
+UNLOCK FLY MODE
+</button>
+
+<button class="adminBtn" onclick="abilities.speed=true">
+UNLOCK SPEED
+</button>
+
+<button class="adminBtn" onclick="weather='rain'">
+RAIN
+</button>
+
+<button class="adminBtn" onclick="weather='snow'">
+SNOW
+</button>
+
+<button class="adminBtn" onclick="weather='clear'">
+CLEAR WEATHER
+</button>
+
+<button class="adminBtn" onclick="loadLevel(currentLevel+1)">
+SKIP LEVEL
+</button>
+
+</div>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const levelEl = document.getElementById("level");
+const coinsEl = document.getElementById("coins");
+const scoreEl = document.getElementById("score");
+const timeEl = document.getElementById("time");
+const livesEl = document.getElementById("lives");
+
+const menu = document.getElementById("menu");
+const shop = document.getElementById("shop");
+const admin = document.getElementById("admin");
+
+let gravity = 0.5;
+let gameStarted = false;
+
+let currentLevel = 1;
+let coins = 0;
+let score = 0;
+let timer = 99;
+let lives = 3;
+
+let gamePaused = false;
+let godMode = false;
+
+let cameraX = 0;
+
+let weather = "clear";
+
+let keys = {};
+
+let fireballs = [];
+let particles = [];
+
+let platforms = [];
+let enemies = [];
+let mushrooms = [];
+let coinList = [];
+let movingPlatforms = [];
+
+let checkpoint = {
+x:100,
+y:100
+};
+
+let boss = null;
+
+let abilities = {
+double:false,
+fireball:false,
+fly:false,
+speed:false
+};
+
+const player = {
+x:100,
+y:100,
+w:26,
+h:34,
+vx:0,
+vy:0,
+speed:4,
+jump:11,
+grounded:false,
+jumpCount:0,
+facing:"right",
+big:false
+};
+
+let door = {
+x:2500,
+y:350,
+w:50,
+h:80
+};
+
+let flag = {
+x:1800,
+y:320,
+w:30,
+h:130
+};
+
+function startGame(){
+
+menu.style.display = "none";
+
+gameStarted = true;
+
+loadLevel(1);
+
+gameLoop();
+
+}
+
+document.addEventListener("keydown",e=>{
+
+keys[e.key.toLowerCase()] = true;
+
+if(e.key==="`"){
+
+admin.style.display =
+admin.style.display==="block"
+? "none"
+: "block";
+
+}
+
+if((e.key==="f" || e.key==="F") && abilities.fireball){
+
+fireballs.push({
+x:player.x+15,
+y:player.y+15,
+vx:player.facing==="left" ? -12 : 12
+});
+
+}
+
+});
+
+document.addEventListener("keyup",e=>{
+
+keys[e.key.toLowerCase()] = false;
+
+});
+
+function drawMario(){
+
+ctx.fillStyle="#ff0000";
+ctx.fillRect(player.x,player.y,player.w,10);
+
+ctx.fillStyle="#ffe0bd";
+ctx.fillRect(player.x+5,player.y+10,16,10);
+
+ctx.fillStyle="#0000ff";
+ctx.fillRect(player.x+4,player.y+20,18,14);
+
+ctx.fillStyle="#8B4513";
+ctx.fillRect(player.x+3,player.y+8,20,4);
+
+ctx.fillStyle="#000";
+
+ctx.fillRect(player.x+8,player.y+14,2,2);
+ctx.fillRect(player.x+16,player.y+14,2,2);
+
+}
+
+function buyAbility(type){
+
+const prices = {
+double:500,
+fireball:1000,
+fly:1500,
+speed:1200
+};
+
+if(score>=prices[type] && !abilities[type]){
+
+score -= prices[type];
+
+abilities[type] = true;
+
+saveGame();
+
+}
+
+}
+
+function saveGame(){
+
+localStorage.setItem(
+"marioSave",
+JSON.stringify({
+level:currentLevel,
+score:score,
+coins:coins,
+abilities:abilities
+})
+);
+
+}
+
+function loadLevel(level){
+
+if(level>30){
+
+alert("YOU SAVED THE PRINCESS!");
+
+location.reload();
+
+}
+
+currentLevel = level;
+
+levelEl.innerText = currentLevel;
+
+timer = 99;
+
+player.x = checkpoint.x;
+player.y = checkpoint.y;
+
+platforms = [];
+enemies = [];
+mushrooms = [];
+coinList = [];
+movingPlatforms = [];
+fireballs = [];
+
+let levelLength = 3500 + level*300;
+
+platforms.push({
+x:0,
+y:500,
+w:levelLength,
+h:100
+});
+
+for(let i=300;i<levelLength-300;i+=250){
+
+platforms.push({
+x:i,
+y:320-Math.random()*150,
+w:120,
+h:20
+});
+
+coinList.push({
+x:i+50,
+y:220,
+r:8,
+taken:false
+});
+
+if(Math.random()<0.8){
+
+enemies.push({
+x:i+20,
+y:460,
+w:30,
+h:30,
+dir:-1,
+alive:true
+});
+
+}
+
+if(Math.random()<0.3){
+
+mushrooms.push({
+x:i+40,
+y:440,
+w:25,
+h:25,
+taken:false
+});
+
+}
+
+}
+
+movingPlatforms.push({
+x:900,
+y:250,
+w:120,
+h:20,
+dir:1
+});
+
+door.x = levelLength-150;
+
+flag.x = levelLength/2;
+
+if(level % 5 === 0){
+
+boss = {
+x:levelLength-500,
+y:350,
+w:120,
+h:120,
+hp:20
+};
+
+}
+else{
+
+boss = null;
+
+}
+
+}
+
+function collision(a,b){
+
+return(
+a.x < b.x+b.w &&
+a.x+a.w > b.x &&
+a.y < b.y+b.h &&
+a.y+a.h > b.y
+);
+
+}
+
+function die(){
+
+if(godMode) return;
+
+lives--;
+
+if(lives<=0){
+
+alert("GAME OVER");
+
+location.reload();
+
+}
+
+player.x = checkpoint.x;
+player.y = checkpoint.y;
+
+}
+
+function update(){
+
+if(gamePaused || !gameStarted) return;
+
+let speed = abilities.speed ? 7 : 4;
+
+if(keys["a"]){
+
+player.vx = -speed;
+player.facing = "left";
+
+}
+else if(keys["d"]){
+
+player.vx = speed;
+player.facing = "right";
+
+}
+else{
+
+player.vx *= 0.8;
+
+}
+
+if(keys["w"] || keys[" "]){
+
+if(player.grounded){
+
+player.vy = -player.jump;
+player.grounded = false;
+player.jumpCount = 1;
+
+}
+else if(abilities.double && player.jumpCount < 2){
+
+player.vy = -player.jump;
+player.jumpCount++;
+
+}
+
+}
+
+if(abilities.fly && keys["shift"]){
+
+player.vy = -5;
+
+}
+else{
+
+player.vy += gravity;
+
+}
+
+player.x += player.vx;
+player.y += player.vy;
+
+player.grounded = false;
+
+for(let p of platforms){
+
+if(
+player.x < p.x+p.w &&
+player.x+player.w > p.x &&
+player.y+player.h < p.y+20 &&
+player.y+player.h+player.vy >= p.y
+){
+
+player.y = p.y-player.h;
+player.vy = 0;
+player.grounded = true;
+player.jumpCount = 0;
+
+}
+
+}
+
+for(let p of movingPlatforms){
+
+p.x += p.dir*2;
+
+if(p.x > 1400 || p.x < 800){
+
+p.dir *= -1;
+
+}
+
+ctx;
+
+if(
+player.x < p.x+p.w &&
+player.x+player.w > p.x &&
+player.y+player.h < p.y+20 &&
+player.y+player.h+player.vy >= p.y
+){
+
+player.y = p.y-player.h;
+player.vy = 0;
+player.grounded = true;
+
+player.x += p.dir*2;
+
+}
+
+}
+
+for(let c of coinList){
+
+if(!c.taken){
+
+let dx = player.x+20-c.x;
+let dy = player.y+20-c.y;
+
+if(Math.sqrt(dx*dx+dy*dy)<30){
+
+c.taken = true;
+
+coins++;
+score += 100;
+
+}
+
+}
+
+}
+
+for(let m of mushrooms){
+
+if(!m.taken && collision(player,m)){
+
+m.taken = true;
+
+player.big = true;
+
+player.w = 38;
+player.h = 50;
+
+score += 500;
+
+}
+
+}
+
+for(let e of enemies){
+
+if(!e.alive) continue;
+
+e.x += e.dir*2;
+
+if(collision(player,e)){
+
+if(player.vy>0){
+
+e.alive = false;
+
+player.vy = -8;
+
+score += 250;
+
+for(let i=0;i<20;i++){
+
+particles.push({
+x:e.x,
+y:e.y,
+vx:(Math.random()-0.5)*8,
+vy:(Math.random()-0.5)*8,
+life:30
+});
+
+}
+
+}
+else{
+
+die();
+
+}
+
+}
+
+}
+
+for(let f of fireballs){
+
+f.x += f.vx;
+
+for(let e of enemies){
+
+if(
+e.alive &&
+f.x>e.x &&
+f.x<e.x+e.w &&
+f.y>e.y &&
+f.y<e.y+e.h
+){
+
+e.alive = false;
+
+score += 300;
+
+}
+
+}
+
+if(boss){
+
+if(
+f.x>boss.x &&
+f.x<boss.x+boss.w &&
+f.y>boss.y &&
+f.y<boss.y+boss.h
+){
+
+boss.hp--;
+
+if(boss.hp<=0){
+
+score += 5000;
+
+boss = null;
+
+}
+
+}
+
+}
+
+}
+
+for(let p of particles){
+
+p.x += p.vx;
+p.y += p.vy;
+
+p.life--;
+
+}
+
+particles = particles.filter(p=>p.life>0);
+
+if(collision(player,flag)){
+
+checkpoint.x = flag.x;
+checkpoint.y = flag.y;
+
+}
+
+if(collision(player,door)){
+
+gamePaused = true;
+
+shop.style.display = "block";
+
+saveGame();
+
+}
+
+if(player.y>900){
+
+die();
+
+}
+
+cameraX = player.x-300;
+
+scoreEl.innerText = score;
+coinsEl.innerText = coins;
+livesEl.innerText = lives;
+
+}
+
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+let sky = ctx.createLinearGradient(0,0,0,600);
+
+sky.addColorStop(0,"#4da6ff");
+sky.addColorStop(1,"#d6f0ff");
+
+ctx.fillStyle = sky;
+
+ctx.fillRect(0,0,canvas.width,canvas.height);
+
+// SUN
+
+let sun = ctx.createRadialGradient(
+950,100,10,
+950,100,90
+);
+
+sun.addColorStop(0,"#fff799");
+sun.addColorStop(1,"rgba(255,255,0,0)");
+
+ctx.fillStyle = sun;
+
+ctx.beginPath();
+ctx.arc(950,100,90,0,Math.PI*2);
+ctx.fill();
+
+// CLOUDS
+
+for(let i=0;i<25;i++){
+
+let cx = i*350-cameraX*0.2;
+
+ctx.fillStyle="rgba(255,255,255,0.95)";
+
+ctx.beginPath();
+
+ctx.arc(cx,90,35,0,Math.PI*2);
+ctx.arc(cx+35,70,45,0,Math.PI*2);
+ctx.arc(cx+80,90,35,0,Math.PI*2);
+
+ctx.fill();
+
+}
+
+// MOUNTAINS
+
+for(let i=0;i<20;i++){
+
+ctx.fillStyle="#2f6f2f";
+
+ctx.beginPath();
+
+ctx.moveTo(i*300-cameraX*0.4,500);
+ctx.lineTo(i*300+120-cameraX*0.4,220);
+ctx.lineTo(i*300+240-cameraX*0.4,500);
+
+ctx.fill();
+
+}
+
+ctx.save();
+
+ctx.translate(-cameraX,0);
+
+// PLATFORMS
+
+for(let p of platforms){
+
+ctx.fillStyle="#8B4513";
+
+ctx.fillRect(p.x,p.y,p.w,p.h);
+
+ctx.fillStyle="#32CD32";
+
+ctx.fillRect(p.x,p.y,p.w,12);
+
+}
+
+for(let p of movingPlatforms){
+
+ctx.fillStyle="#777";
+
+ctx.fillRect(p.x,p.y,p.w,p.h);
+
+}
+
+// FLAG
+
+ctx.fillStyle="white";
+
+ctx.fillRect(flag.x,flag.y,8,130);
+
+ctx.fillStyle="red";
+
+ctx.fillRect(flag.x+8,flag.y,40,25);
+
+// COINS
+
+for(let c of coinList){
+
+if(!c.taken){
+
+ctx.fillStyle="gold";
+
+ctx.beginPath();
+ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
+ctx.fill();
+
+}
+
+}
+
+// MUSHROOMS
+
+for(let m of mushrooms){
+
+if(!m.taken){
+
+ctx.fillStyle="red";
+
+ctx.beginPath();
+ctx.arc(m.x+12,m.y+12,12,Math.PI,0);
+ctx.fill();
+
+ctx.fillStyle="#ffe0bd";
+
+ctx.fillRect(m.x+8,m.y+12,8,12);
+
+}
+
+}
+
+// ENEMIES
+
+for(let e of enemies){
+
+if(e.alive){
+
+ctx.fillStyle="#8B4513";
+
+ctx.beginPath();
+ctx.arc(e.x+15,e.y+15,15,0,Math.PI*2);
+ctx.fill();
+
+}
+
+}
+
+// FIREBALLS
+
+for(let f of fireballs){
+
+let fire = ctx.createRadialGradient(
+f.x,f.y,1,
+f.x,f.y,16
+);
+
+fire.addColorStop(0,"yellow");
+fire.addColorStop(0.5,"orange");
+fire.addColorStop(1,"rgba(255,100,0,0)");
+
+ctx.fillStyle = fire;
+
+ctx.beginPath();
+ctx.arc(f.x,f.y,16,0,Math.PI*2);
+ctx.fill();
+
+}
+
+// PARTICLES
+
+for(let p of particles){
+
+ctx.fillStyle="orange";
+
+ctx.fillRect(p.x,p.y,4,4);
+
+}
+
+// BOSS
+
+if(boss){
+
+ctx.fillStyle="darkred";
+
+ctx.fillRect(
+boss.x,
+boss.y,
+boss.w,
+boss.h
+);
+
+ctx.fillStyle="white";
+
+ctx.fillText(
+"Boss HP: "+boss.hp,
+boss.x,
+boss.y-20
+);
+
+}
+
+// DOOR
+
+ctx.fillStyle="black";
+
+ctx.fillRect(
+door.x,
+door.y,
+door.w,
+door.h
+);
+
+// PLAYER
+
+drawMario();
+
+ctx.restore();
+
+// WEATHER
+
+if(weather==="rain"){
+
+for(let i=0;i<200;i++){
+
+ctx.strokeStyle="rgba(255,255,255,0.3)";
+
+ctx.beginPath();
+
+let rx = Math.random()*1100;
+let ry = Math.random()*600;
+
+ctx.moveTo(rx,ry);
+ctx.lineTo(rx+5,ry+15);
+
+ctx.stroke();
+
+}
+
+}
+
+if(weather==="snow"){
+
+for(let i=0;i<150;i++){
+
+ctx.fillStyle="white";
+
+ctx.beginPath();
+
+ctx.arc(
+Math.random()*1100,
+Math.random()*600,
+2,
+0,
+Math.PI*2
+);
+
+ctx.fill();
+
+}
+
+}
+
+}
+
+function gameLoop(){
+
+update();
+draw();
+
+requestAnimationFrame(gameLoop);
+
+}
+
+function nextLevel(){
+
+shop.style.display = "none";
+
+gamePaused = false;
+
+loadLevel(currentLevel+1);
+
+}
+
+setInterval(()=>{
+
+if(!gamePaused && gameStarted){
+
+timer--;
+
+timeEl.innerText = timer;
+
+if(timer<=0){
+
+die();
+
+}
+
+}
+
+},1000);
+
+</script>
+
+</body>
+</html>
